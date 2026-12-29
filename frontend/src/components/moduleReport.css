@@ -1,0 +1,21 @@
+/* 1.16.7 — Reportes locales. No redefine paletas ni estilos globales. */
+.hsl-module-report-trigger{min-block-size:40px;white-space:normal;justify-content:center;}
+.hsl-module-report-trigger svg{flex:none;stroke:currentColor;}
+.hsl-module-report-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(1150px,calc(100% - 24px));max-width:calc(100% - 24px);height:min(90vh,920px);height:min(90dvh,920px);max-height:calc(100% - 24px);padding:0;border:1px solid #cbd5e1;border-radius:1rem;background:#f1f5f9;color:#1e293b;overflow:hidden;}
+.hsl-module-report-dialog[open]{display:flex;flex-direction:column;}
+.dark .hsl-module-report-dialog{background:#0f172a;color:#e2e8f0;border-color:#475569;}
+.hsl-module-report-dialog::backdrop{background:rgb(15 23 42 / .62);}
+.hsl-module-report-header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.9rem 1.1rem;background:linear-gradient(105deg,var(--hsl-header-start),var(--hsl-header-mid) 63%,var(--hsl-header-end));color:white;flex:none;}
+.hsl-module-report-title{display:flex;align-items:center;gap:.6rem;min-width:0;font-weight:700;}
+.hsl-module-report-title h2{color:inherit;overflow-wrap:anywhere;font-size:1.125rem;}
+.hsl-module-report-title svg{flex:none;stroke:currentColor;}
+.hsl-module-report-header .btn-secondary{color:white;background:#ffffff12;border-color:#ffffff88;min-height:40px;}
+.hsl-module-report-header .btn-secondary:hover{background:#ffffff25;}
+.hsl-module-report-header button:focus-visible{outline:2px solid white;outline-offset:2px;}
+.hsl-module-report-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:1rem;width:100%;max-width:100%;}
+.hsl-report-theme .hsl-center-tab svg,.hsl-report-theme .hsl-section-header h2 svg,.hsl-report-theme .hsl-report-heading svg,.hsl-report-theme .hsl-report-actions .btn-secondary svg,.hsl-report-theme .hsl-center-actions .btn-secondary svg{color:var(--hsl-stat-icon);stroke:currentColor;flex:none;}
+.hsl-report-theme .hsl-center-tab[aria-current="page"]{color:var(--hsl-stat-icon);border-color:var(--hsl-stat-icon);}
+.hsl-report-theme .hsl-center-actions button:focus-visible,.hsl-report-theme .hsl-center-tab:focus-visible{outline:2px solid var(--hsl-stat-icon);outline-offset:2px;}
+.hsl-report-theme .hsl-center-actions .btn-primary svg{color:inherit;stroke:currentColor;}
+@media(max-width:480px){.hsl-module-report-dialog{width:calc(100% - 12px);max-width:calc(100% - 12px);height:calc(100% - 12px);max-height:calc(100% - 12px);border-radius:.75rem;}.hsl-module-report-header{padding:.75rem;}.hsl-module-report-body{padding:.65rem;}.hsl-module-report-title h2{font-size:1rem;}}
+@media(forced-colors:active){.hsl-module-report-dialog,.hsl-module-report-header,.hsl-module-report-header .btn-secondary{background:Canvas;color:CanvasText;border:1px solid CanvasText;}.hsl-report-theme .hsl-center-tab svg,.hsl-report-theme .hsl-section-header h2 svg,.hsl-report-theme .hsl-report-heading svg,.hsl-report-theme .hsl-report-actions .btn-secondary svg,.hsl-report-theme .hsl-center-actions .btn-secondary svg{color:ButtonText;}.hsl-report-theme .hsl-center-tab[aria-current="page"]{outline:2px solid Highlight;}.hsl-report-theme :is(button,a):focus-visible{outline:2px solid Highlight;}}

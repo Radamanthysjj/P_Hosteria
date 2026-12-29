@@ -1,0 +1,71 @@
+name: hsl_hosteria_v1
+services:
+  mysql:
+    image: mysql:8.0
+    restart: always
+    command: ["--default-time-zone=-06:00"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: America/Tegucigalpa
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${MYSQL_USER}", "-p${MYSQL_PASSWORD}"]
+      timeout: 20s
+      retries: 20
+      interval: 10s
+      start_period: 60s
+
+  backend:
+    build: ./backend
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${MYSQL_DATABASE}
+      DB_USER: ${MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      TZ: America/Tegucigalpa
+      APP_TZ: America/Tegucigalpa
+      HSL_BACKUP_DIR: /app/backups
+      HSL_BACKUP_HOST_PATH: ${HSL_BACKUP_DIR:-../HSL_Hosteria_Backups}
+      HSL_BACKUP_AUTO: ${HSL_BACKUP_AUTO:-true}
+      HSL_BACKUP_RETENTION: ${HSL_BACKUP_RETENTION:-30}
+      GMAIL_USER: ${GMAIL_USER}
+      GMAIL_PASS: ${GMAIL_PASS}
+      APP_URL: ${APP_URL}
+      SOLICITUD_APROBADOR_USUARIO_ID: ${SOLICITUD_APROBADOR_USUARIO_ID:-1}
+    ports:
+      - "127.0.0.1:4002:4000"
+    volumes:
+      - uploads_data:/app/uploads
+      - ./setup:/app/setup
+      - type: bind
+        source: ${HSL_BACKUP_DIR:-../HSL_Hosteria_Backups}
+        target: /app/backups
+        bind:
+          create_host_path: false
+
+  frontend:
+    build: ./frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "0.0.0.0:8081:80"
+      # Solo frontend en LAN. API permanece detras de Nginx; backend y MySQL en loopback.
+
+volumes:
+  mysql_data:
+  uploads_data:

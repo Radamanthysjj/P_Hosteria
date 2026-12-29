@@ -1,0 +1,13 @@
+# No distribuir información secreta ni datos operativos
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+*.log
+.DS_Store
+__pycache__/
+backups/
+uploads/
+
+setup/*.json

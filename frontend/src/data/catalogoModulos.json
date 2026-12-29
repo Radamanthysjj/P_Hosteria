@@ -1,0 +1,191 @@
+[
+  {
+    "id": "resumen",
+    "label": "Resumen",
+    "legacy": "reportes",
+    "grupo": "Panel general",
+    "adminOnly": false
+  },
+  {
+    "id": "turnos",
+    "label": "Turnos del día",
+    "legacy": "checklist",
+    "grupo": "Personal",
+    "adminOnly": false
+  },
+  {
+    "id": "roles_excel",
+    "label": "Roles mensuales Excel",
+    "legacy": "ausentismo",
+    "grupo": "Personal",
+    "adminOnly": false
+  },
+  {
+    "id": "asistencia",
+    "label": "Asistencia",
+    "legacy": "asistencia",
+    "grupo": "Personal",
+    "adminOnly": false
+  },
+  {
+    "id": "ausentismo",
+    "label": "Ausentismo",
+    "legacy": "ausentismo",
+    "grupo": "Personal",
+    "adminOnly": false
+  },
+  {
+    "id": "checklist",
+    "label": "Checklists",
+    "legacy": "checklist",
+    "grupo": "Limpieza",
+    "adminOnly": false
+  },
+  {
+    "id": "evidencias_limpieza",
+    "label": "Evidencias de Limpieza",
+    "legacy": "checklist",
+    "grupo": "Limpieza",
+    "adminOnly": false
+  },
+  {
+    "id": "personal",
+    "label": "Personal",
+    "legacy": "personal",
+    "grupo": "Personal",
+    "adminOnly": false
+  },
+  {
+    "id": "inventario_dashboard",
+    "label": "Dashboard Inventarios",
+    "legacy": "inventario",
+    "grupo": "Inventarios y pedidos",
+    "adminOnly": false
+  },
+  {
+    "id": "inventario_reportes",
+    "label": "Centro de Reportes",
+    "legacy": "inventario",
+    "grupo": "Inventarios y pedidos",
+    "adminOnly": false
+  },
+  {
+    "id": "inventario",
+    "label": "Inventario",
+    "legacy": "inventario",
+    "grupo": "Inventarios y pedidos",
+    "adminOnly": false
+  },
+  {
+    "id": "pedidos_cocina",
+    "label": "Pedidos de Cocina",
+    "legacy": "inventario",
+    "grupo": "Inventarios y pedidos",
+    "adminOnly": false
+  },
+  {
+    "id": "archivos",
+    "label": "Archivos",
+    "legacy": "archivos",
+    "grupo": "Documentos",
+    "adminOnly": false
+  },
+  {
+    "id": "reportes",
+    "label": "Reportes",
+    "legacy": "reportes",
+    "grupo": "Documentos",
+    "adminOnly": false
+  },
+  {
+    "id": "operaciones_servicio",
+    "label": "Control por servicio",
+    "legacy": "inventario",
+    "grupo": "Operaciones",
+    "adminOnly": false
+  },
+  {
+    "id": "inventario_analisis",
+    "label": "Análisis y Kardex Cocina",
+    "legacy": "inventario",
+    "grupo": "Inventarios y pedidos",
+    "adminOnly": false
+  },
+  {
+    "id": "inventario_apertura",
+    "label": "Carga inicial",
+    "legacy": "inventario",
+    "grupo": "Administración",
+    "adminOnly": true
+  },
+  {
+    "id": "roles_permisos",
+    "label": "Roles y permisos",
+    "legacy": null,
+    "grupo": "Administración",
+    "adminOnly": true
+  },
+  {
+    "id": "usuarios_conectados",
+    "label": "Usuarios conectados",
+    "legacy": null,
+    "grupo": "Administración",
+    "adminOnly": true
+  },
+  {
+    "id": "usuarios",
+    "label": "Usuarios",
+    "legacy": null,
+    "grupo": "Administración",
+    "adminOnly": true
+  },
+  {
+    "id": "sedes",
+    "label": "Sedes",
+    "legacy": null,
+    "grupo": "Administración",
+    "adminOnly": true
+  },
+  {
+    "id": "departamentos",
+    "label": "Departamentos",
+    "legacy": null,
+    "grupo": "Administración",
+    "adminOnly": true
+  },
+  {
+    "id": "areas",
+    "label": "Áreas checklist",
+    "legacy": null,
+    "grupo": "Administración",
+    "adminOnly": true
+  },
+  {
+    "id": "feriados",
+    "label": "Feriados",
+    "legacy": null,
+    "grupo": "Administración",
+    "adminOnly": true
+  },
+  {
+    "id": "auditoria",
+    "label": "Auditoría",
+    "legacy": "auditoria",
+    "grupo": "Administración",
+    "adminOnly": true
+  },
+  {
+    "id": "correo",
+    "label": "Correo",
+    "legacy": null,
+    "grupo": "Administración",
+    "adminOnly": true
+  },
+  {
+    "id": "backup",
+    "label": "Backup",
+    "legacy": "backup",
+    "grupo": "Administración",
+    "adminOnly": true
+  }
+]

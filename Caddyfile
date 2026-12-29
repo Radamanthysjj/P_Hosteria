@@ -1,0 +1,11 @@
+{$HSL_HOSTNAME:hosteria.hsl.internal}:8443 {
+  tls internal
+  encode zstd gzip
+  reverse_proxy frontend:80
+  header {
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy strict-origin-when-cross-origin
+    Strict-Transport-Security "max-age=31536000"
+  }
+}

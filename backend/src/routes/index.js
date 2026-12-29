@@ -1,0 +1,331 @@
+const router  = require('express').Router()
+const multer  = require('multer')
+const path    = require('path')
+const fs      = require('fs')
+const { authMiddleware, soloAdmin, verificarPermiso } = require('../middleware/auth')
+const c  = require('../controllers')
+const ci = require('../controllers/inventario')
+const cs = require('../controllers/solicitudes')
+const docs = require('../controllers/documentos')
+const backupIntegral = require('../controllers/backupIntegral')
+const catalogoCocina = require('../controllers/cocinaImportacion')
+const excelCocina = multer({storage:multer.memoryStorage(),limits:{fileSize:6*1024*1024}})
+
+const UPLOADS_DIR = path.resolve(__dirname, '..', '..', 'uploads')
+if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true })
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, UPLOADS_DIR),
+  filename:    (req, file, cb) => cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}${path.extname(file.originalname)}`)
+})
+const upload = multer({
+  storage,
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowed = ['image/jpeg','image/png','image/webp','image/gif','application/pdf',
+      'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+    allowed.includes(file.mimetype) ? cb(null, true) : cb(new Error('Tipo no permitido'))
+  }
+})
+
+router.post('/auth/login',                        c.login)
+router.post('/auth/login/empleado',               c.loginEmpleado)
+router.get('/auth/personal-login',                c.listarPersonalLogin)
+router.get('/auth/me',                            authMiddleware, c.me)
+router.post('/auth/logout', async (req,res) => { try {
+  const sess=require('../services/session')
+  const user=await sess.verifySession(req).catch(()=>null)
+  await sess.destroy(req,res)
+  if(user) await require('../controllers/auditoria').registrarAuditoria({usuario_id:user.rol==='empleado'?null:user.id,usuario_nombre:user.nombre,accion:'LOGOUT',modulo:'Auth',detalle:'Cierre de sesión voluntario',ip:req.ip})
+  res.json({ok:true})
+} catch {res.status(500).json({error:'No se pudo cerrar la sesión'})} })
+router.post('/auth/recuperar',                    c.solicitarRecuperacion)
+router.get('/admin/correo/estado',                authMiddleware, soloAdmin, c.verificarCorreo)
+router.post('/admin/correo/prueba',               authMiddleware, soloAdmin, c.probarCorreo)
+router.get('/auth/verificar-token/:token',        c.verificarToken)
+router.post('/auth/desbloquear/:token',           c.desbloquearConToken)
+router.get('/auth/cuentas-bloqueadas',            authMiddleware, soloAdmin, c.cuentasBloqueadas)
+router.delete('/auth/desbloquear-manual/:email',  authMiddleware, soloAdmin, c.desbloquearManual)
+
+router.get('/sedes',        authMiddleware, c.listarSedes)
+router.post('/sedes',       authMiddleware, soloAdmin, c.crearSede)
+router.put('/sedes/:id',    authMiddleware, soloAdmin, c.editarSede)
+router.delete('/sedes/:id', authMiddleware, soloAdmin, c.eliminarSede)
+
+router.get('/usuarios',        authMiddleware, soloAdmin, c.listarUsuarios)
+router.post('/usuarios',       authMiddleware, soloAdmin, c.crearUsuario)
+router.put('/usuarios/:id',    authMiddleware, soloAdmin, c.editarUsuario)
+router.delete('/usuarios/:id', authMiddleware, soloAdmin, c.eliminarUsuario)
+router.get('/roles-permisos', authMiddleware, soloAdmin, require('../services/rolesPermisos').listar)
+router.post('/roles-permisos', authMiddleware, soloAdmin, require('../services/rolesPermisos').crear)
+router.patch('/roles-permisos/:rol', authMiddleware, soloAdmin, require('../services/rolesPermisos').actualizar)
+router.put('/roles-permisos/:rol', authMiddleware, soloAdmin, require('../services/rolesPermisos').guardar)
+router.get('/usuarios/modulos-permisos',    authMiddleware, soloAdmin, c.listarModulosPermisos)
+router.get('/usuarios/:id/permisos',        authMiddleware, soloAdmin, c.obtenerPermisosUsuario)
+router.put('/usuarios/:id/permisos',        authMiddleware, soloAdmin, c.actualizarPermisosUsuario)
+router.get('/auth/mis-permisos',            authMiddleware, c.misPermisos)
+// Perfil y presencia: no se exponen fotografías sin sesión ni se revela el token de sesión.
+const presencia = require('../controllers/presencia')
+const uploadAvatar = multer({storage:multer.memoryStorage(), limits:{fileSize:2*1024*1024,files:1}})
+router.post('/perfil/actividad',authMiddleware,presencia.actividad)
+router.get('/perfil/foto/:tipo/:id',authMiddleware,presencia.foto)
+router.post('/perfil/foto',authMiddleware,uploadAvatar.single('foto'),presencia.guardarFoto)
+router.delete('/perfil/foto',authMiddleware,presencia.eliminarFoto)
+router.get('/sesiones/conectados',authMiddleware,presencia.conectados)
+router.get('/sesiones/historial',authMiddleware,presencia.historial)
+router.post('/sesiones/:id/cerrar',authMiddleware,soloAdmin,presencia.cerrarSesion)
+
+
+// Roles mensuales importados: sin generación automática ni cambios de asistencia.
+const rolesExcel = require('../controllers/rolesExcel')
+const uploadRoles = multer({storage:multer.memoryStorage(),limits:{fileSize:6*1024*1024,files:1},fileFilter:(req,file,cb)=>{
+  /\.xlsx$/i.test(file.originalname)?cb(null,true):cb(new Error('Adjuntá un archivo .xlsx'))
+}})
+router.get('/roles-excel/plantilla',authMiddleware,verificarPermiso('ausentismo','ver'),rolesExcel.descargarPlantilla)
+router.post('/roles-excel/preview',authMiddleware,verificarPermiso('ausentismo','editar'),uploadRoles.single('archivo'),rolesExcel.previsualizar)
+router.post('/roles-excel/importar',authMiddleware,verificarPermiso('ausentismo','editar'),uploadRoles.single('archivo'),rolesExcel.importar)
+router.get('/roles-excel/versiones',authMiddleware,verificarPermiso('ausentismo','ver'),rolesExcel.versiones)
+router.get('/roles-excel/consultar',authMiddleware,verificarPermiso('ausentismo','ver'),rolesExcel.consultar)
+router.get('/roles-excel/reporte/pdf',authMiddleware,verificarPermiso('ausentismo','ver'),rolesExcel.reportePDF)
+router.get('/roles-excel/comparar',authMiddleware,verificarPermiso('ausentismo','ver'),rolesExcel.comparar)
+router.post('/roles-excel/asistencia-manual',authMiddleware,verificarPermiso('asistencia','editar'),rolesExcel.marcarManual)
+router.get('/roles-excel/cobertura',authMiddleware,verificarPermiso('ausentismo','ver'),rolesExcel.coberturaDia)
+router.get('/roles-excel/original/:version',authMiddleware,verificarPermiso('ausentismo','ver'),rolesExcel.descargarOriginal)
+
+router.get('/personal',        authMiddleware, verificarPermiso('personal','ver'), c.listarPersonal)
+router.post('/personal',       authMiddleware, verificarPermiso('personal','editar'), c.crearPersonal)
+router.put('/personal/:id',    authMiddleware, verificarPermiso('personal','editar'), c.editarPersonal)
+router.delete('/personal/:id', authMiddleware, verificarPermiso('personal','editar'), c.eliminarPersonal)
+router.post('/personal/:id/pin',   authMiddleware, soloAdmin, c.asignarPin)
+router.delete('/personal/:id/pin', authMiddleware, soloAdmin, c.quitarPin)
+router.get('/personal/asignaciones-resumen',authMiddleware,verificarPermiso('personal','ver'),c.resumenAsignacionesPersonal)
+router.get('/personal/:personal_id/asignaciones',  authMiddleware, verificarPermiso('personal','ver'), c.listarAsignaciones)
+router.post('/personal/:personal_id/asignaciones', authMiddleware, verificarPermiso('personal','editar'), c.crearAsignacion)
+router.delete('/asignaciones/:id',                 authMiddleware, verificarPermiso('personal','editar'), c.eliminarAsignacion)
+
+router.get('/areas', authMiddleware, verificarPermiso('checklist','ver'), c.listarAreas)
+router.post('/areas',       authMiddleware, soloAdmin, c.crearArea)
+router.put('/areas/:id',    authMiddleware, soloAdmin, c.editarArea)
+router.delete('/areas/:id', authMiddleware, soloAdmin, c.eliminarArea)
+router.post('/items-checklist',       authMiddleware, soloAdmin, c.crearItemChecklist)
+router.put('/items-checklist/:id',    authMiddleware, soloAdmin, c.editarItemChecklist)
+router.delete('/items-checklist/:id', authMiddleware, soloAdmin, c.eliminarItemChecklist)
+
+// Evidencias fotográficas de Limpieza: acceso privado, imágenes limitadas a 8 MB.
+const ev = require('../controllers/evidenciasLimpieza')
+const fotosLimpieza = multer({ storage: multer.memoryStorage(), limits:{fileSize:8*1024*1024,files:1},fileFilter:(req,file,cb)=>{
+  ['image/jpeg','image/png','image/webp'].includes(file.mimetype) ? cb(null,true) : cb(new Error('Solo se permiten JPG, PNG y WEBP'))
+}})
+router.get('/limpieza/evidencias/reglas',authMiddleware,verificarPermiso('checklist','ver'),ev.reglas)
+router.put('/limpieza/evidencias/reglas/:area_id',authMiddleware,verificarPermiso('checklist','editar'),ev.guardarRegla)
+router.put('/limpieza/evidencias/reglas/item/:item_id',authMiddleware,verificarPermiso('checklist','editar'),ev.guardarReglaItem)
+router.get('/limpieza/evidencias/historial',authMiddleware,verificarPermiso('checklist','ver'),ev.historial)
+router.get('/limpieza/evidencias/reporte/:formato',authMiddleware,verificarPermiso('checklist','ver'),ev.reporte)
+router.get('/limpieza/evidencias',authMiddleware,verificarPermiso('checklist','ver'),ev.consultar)
+router.post('/limpieza/evidencias',authMiddleware,verificarPermiso('checklist','editar'),fotosLimpieza.single('foto'),ev.subir)
+router.post('/limpieza/evidencias/revisar',authMiddleware,verificarPermiso('checklist','editar'),ev.revisar)
+router.get('/limpieza/evidencias/foto/:id',authMiddleware,verificarPermiso('checklist','ver'),ev.imagen)
+
+router.get('/chequeos',                          authMiddleware, verificarPermiso('checklist','ver'), c.listarChequeos)
+router.post('/chequeos/toggle',                  authMiddleware, verificarPermiso('checklist','editar'), c.toggleChequeo)
+router.post('/chequeos/no-realizado-item', authMiddleware, verificarPermiso('checklist','editar'), c.marcarItemNoRealizado)
+router.post('/chequeos/no-realizado-area',       authMiddleware, verificarPermiso('checklist','editar'), c.marcarAreaNoRealizada)
+router.post('/chequeos/no-realizado-asignacion', authMiddleware, verificarPermiso('checklist','editar'), c.marcarAsignacionNoRealizada)
+router.delete('/chequeos/reset',                 authMiddleware, soloAdmin, c.resetChequeos)
+
+router.get('/observaciones',  authMiddleware, verificarPermiso('checklist','ver'), c.listarObs)
+router.post('/observaciones', authMiddleware, verificarPermiso('checklist','editar'), c.guardarObs)
+router.delete('/observaciones/:id', authMiddleware, soloAdmin, c.eliminarObs)
+
+router.get('/reporte/institucional/:tipo/:formato',authMiddleware,verificarPermiso('reportes','ver'),require('../services/reportesInstitucionales').handle)
+router.get('/reporte/limpieza/:formato', authMiddleware, verificarPermiso('reportes','ver'), require('../services/reporteLimpieza').descargar)
+router.get('/reporte', authMiddleware, verificarPermiso('reportes','ver'), c.reporte)
+
+
+// Cocina: solicitudes, precios, firmantes y recepciones vinculadas.
+router.post('/cocina/catalogo/importar', authMiddleware, soloAdmin, excelCocina.single('archivo'), catalogoCocina.importar)
+router.get('/cocina/productos', authMiddleware, verificarPermiso('inventario','ver'), cs.items)
+router.put('/cocina/productos/:id/precio', authMiddleware, soloAdmin, cs.actualizarPrecio)
+router.post('/cocina/productos/:id/apertura-costos', authMiddleware, soloAdmin, cs.regularizarApertura)
+router.get('/cocina/productos/:id/precios', authMiddleware, verificarPermiso('inventario','ver'), cs.precios)
+router.get('/cocina/firmas', authMiddleware, verificarPermiso('inventario','ver'), cs.firmas)
+router.put('/cocina/firmas', authMiddleware, soloAdmin, cs.guardarFirma)
+const pngFirma = multer({storage:multer.memoryStorage(),limits:{fileSize:512*1024,files:1},fileFilter:(req,file,cb)=>{
+  file.mimetype==='image/png' ? cb(null,true) : cb(new Error('La firma debe ser PNG'))
+}})
+router.put('/cocina/firmas/:posicion/imagen',authMiddleware,soloAdmin,pngFirma.single('imagen'),cs.subirImagenFirma)
+router.get('/cocina/firmas/:posicion/imagen',authMiddleware,soloAdmin,cs.verImagenFirma)
+router.delete('/cocina/firmas/:posicion/imagen',authMiddleware,soloAdmin,cs.eliminarImagenFirma)
+router.get('/cocina/solicitudes', authMiddleware, verificarPermiso('inventario','ver'), cs.listar)
+router.post('/cocina/solicitudes', authMiddleware, verificarPermiso('inventario','editar'), cs.crear)
+router.put('/cocina/solicitudes/:id', authMiddleware, verificarPermiso('inventario','editar'), cs.editar)
+router.post('/cocina/solicitudes/:id/duplicar', authMiddleware, verificarPermiso('inventario','editar'), cs.duplicar)
+router.get('/cocina/solicitudes/:id/revisiones', authMiddleware, verificarPermiso('inventario','ver'), cs.revisiones)
+router.get('/cocina/solicitudes/:id', authMiddleware, verificarPermiso('inventario','ver'), cs.ver)
+router.post('/cocina/solicitudes/:id/estado', authMiddleware, verificarPermiso('inventario','editar'), cs.estado)
+router.post('/cocina/solicitudes/:id/firma-fisica', authMiddleware, soloAdmin, cs.firmaFisica)
+router.post('/cocina/solicitudes/:id/recepciones', authMiddleware, verificarPermiso('inventario','editar'), cs.recepcionar)
+router.post('/cocina/recepciones/:id/factura', authMiddleware, verificarPermiso('inventario','editar'), cs.vincularFacturaRecepcion)
+router.get('/cocina/solicitudes/:id/exportar/:formato', authMiddleware, verificarPermiso('inventario','ver'), cs.exportar)
+
+const apertura = require('../services/aperturaInventario')
+router.get('/inventario/apertura/estado', authMiddleware, soloAdmin, apertura.estado)
+router.post('/inventario/apertura/validar', authMiddleware, soloAdmin, apertura.revisar)
+router.get('/inventario/apertura/plantilla', authMiddleware, soloAdmin, apertura.plantilla)
+router.post('/inventario/apertura/analizar', authMiddleware, soloAdmin, excelCocina.single('archivo'), apertura.analizar)
+router.post('/inventario/apertura/confirmar', authMiddleware, soloAdmin, apertura.confirmar)
+const operacion = require('../services/analisisOperacion')
+router.get('/inventario/kardex/:id',authMiddleware,verificarPermiso('inventario','ver'),operacion.kardex)
+router.get('/inventario/alertas',authMiddleware,verificarPermiso('inventario','ver'),operacion.alertas)
+// Operación de Lavandería y Sastrería separada del inventario de insumos.
+const opHosteria = require('../controllers/operacionesHosteria')
+router.get('/hosteria/operaciones/:servicio',authMiddleware,verificarPermiso('inventario','ver'),opHosteria.listar)
+router.post('/hosteria/operaciones/:servicio',authMiddleware,verificarPermiso('inventario','editar'),opHosteria.crear)
+router.get('/hosteria/consumo-limpieza',authMiddleware,verificarPermiso('inventario','ver'),opHosteria.consumoLimpieza)
+router.get('/cocina/solicitudes-dashboard',authMiddleware,verificarPermiso('inventario','ver'),operacion.solicitudes)
+router.get('/inventario/dashboard/detalles', authMiddleware, verificarPermiso('inventario','ver'), ci.detallesDashboard)
+router.get('/inventario/dashboard', authMiddleware, verificarPermiso('inventario','ver'), ci.dashboard)
+router.get('/inventario/almacenes',                      authMiddleware, verificarPermiso('inventario','ver'), ci.listarAlmacenes)
+router.get('/inventario/categorias',                     authMiddleware, verificarPermiso('inventario','ver'), ci.listarCategorias)
+router.post('/inventario/categorias',                    authMiddleware, soloAdmin, ci.crearCategoria)
+router.put('/inventario/categorias/:id',                 authMiddleware, soloAdmin, ci.editarCategoria)
+router.delete('/inventario/categorias/:id',               authMiddleware, soloAdmin, ci.eliminarCategoria)
+router.post('/inventario/items/clasificar-cocina', authMiddleware, verificarPermiso('inventario','editar'), ci.clasificarCocina)
+router.get('/inventario/items',                          authMiddleware, verificarPermiso('inventario','ver'), ci.listarItems)
+router.post('/inventario/items',                         authMiddleware, verificarPermiso('inventario','editar'), ci.crearItem)
+router.put('/inventario/items/:id',                      authMiddleware, verificarPermiso('inventario','editar'), ci.editarItem)
+router.delete('/inventario/items/:id',                   authMiddleware, soloAdmin, ci.eliminarItem)
+router.get('/inventario/stock-bajo',                     authMiddleware, verificarPermiso('inventario','ver'), ci.itemsStockBajo)
+router.get('/inventario/items/:item_id/movimientos',     authMiddleware, verificarPermiso('inventario','ver'), ci.listarMovimientos)
+router.get('/inventario/movimientos',                     authMiddleware, verificarPermiso('inventario','ver'), ci.listarTodosMovimientos)
+router.post('/inventario/movimientos',                   authMiddleware, verificarPermiso('inventario','editar'), ci.registrarMovimiento)
+router.get('/inventario/recepciones-pendientes', authMiddleware, verificarPermiso('inventario','ver'), ci.recepcionesPendientes)
+router.post('/inventario/facturas/vincular', authMiddleware, verificarPermiso('inventario','editar'), ci.vincularFactura)
+const firmaPersonal=require('../services/firmasPersonales')
+router.get('/inventario/reporte/firma-personal',authMiddleware,soloAdmin,firmaPersonal.consultar)
+router.put('/inventario/reporte/firma-personal',authMiddleware,soloAdmin,firmaPersonal.guardar)
+router.post('/inventario/reporte/firmado/pdf',authMiddleware,soloAdmin,require('../services/reportesInventario').firmadoPDF)
+router.post('/inventario/reporte/firmado/excel',authMiddleware,soloAdmin,require('../services/reportesInventario').firmadoExcel)
+router.get('/inventario/reporte/firmas', authMiddleware, soloAdmin, require('../services/firmasReportes').consultar)
+router.put('/inventario/reporte/firmas', authMiddleware, soloAdmin, require('../services/firmasReportes').guardar)
+router.get('/inventario/reporte/resumen', authMiddleware, verificarPermiso('inventario','ver'), require('../services/reportesInventario').resumen)
+router.get('/inventario/reporte/excel',                  authMiddleware, verificarPermiso('inventario','ver'), require('../services/reportesInventario').reporteExcel)
+router.get('/inventario/reporte/pdf',                    authMiddleware, verificarPermiso('inventario','ver'), require('../services/reportesInventario').reportePDF)
+
+// ── AUDITORÍA ─────────────────────────────────────────────────
+router.get('/auditoria',             authMiddleware, soloAdmin, ci.listarAuditoria)
+router.get('/auditoria/estadisticas',authMiddleware, soloAdmin, ci.estadisticasAuditoria)
+
+// ── BACKUP ────────────────────────────────────────────────────
+const backupProgramado=require('../services/backupProgramado')
+router.get('/backup/automatico/estado',authMiddleware,soloAdmin,async(req,res)=>{try{res.json(await backupProgramado.estado())}catch(e){res.status(500).json({error:'No se pudo consultar el estado de los respaldos'})}})
+router.put('/backup/automatico/configuracion',authMiddleware,soloAdmin,async(req,res)=>{try{res.json(await backupProgramado.configurar(req.body.hora))}catch(e){res.status(400).json({error:e.message})}})
+router.post('/backup/automatico/crear',authMiddleware,soloAdmin,async(req,res)=>{try{res.json(await backupProgramado.realizar('manual'))}catch(e){res.status(500).json({error:e.message||'No se pudo crear el respaldo'})}})
+router.post('/backup/automatico/verificar/:nombre',authMiddleware,soloAdmin,async(req,res)=>{try{const r=await backupProgramado.verificar(req.params.nombre);await require('../controllers/auditoria').registrarAuditoria({usuario_id:req.user.id,usuario_nombre:req.user.nombre,accion:'VERIFICAR_BACKUP',modulo:'Sistema',detalle:r.archivo+' · '+r.sha256,ip:req.ip});res.json(r)}catch(e){res.status(400).json({error:e.message||'No se pudo verificar el respaldo'})}})
+router.get('/backup/automatico/archivo/:nombre',authMiddleware,soloAdmin,async(req,res)=>{
+  const ruta=backupProgramado.rutaArchivo(req.params.nombre)
+  if(!ruta)return res.status(400).json({error:'Archivo inválido'})
+  try{await fs.promises.access(ruta);res.set('Cache-Control','no-store');res.download(ruta,req.params.nombre)}
+  catch{res.status(404).json({error:'Respaldo no encontrado'})}
+})
+router.get('/backup/integral', authMiddleware, soloAdmin, backupIntegral.descargar)
+router.post('/backup/integral/restaurar', authMiddleware, soloAdmin, multer({storage:multer.memoryStorage(),limits:{fileSize:250*1024*1024}}).single('archivo'), backupIntegral.restaurar)
+router.get('/backup', authMiddleware, soloAdmin, ci.generarBackup)
+router.post('/backup/restaurar', authMiddleware, soloAdmin, ci.restaurarBackup)
+
+// ── TURNOS DIARIOS ────────────────────────────────────────────
+router.get('/turnos-diarios',                        authMiddleware, verificarPermiso('checklist','ver'), c.listarTurnosDiarios)
+router.post('/turnos-diarios',                       authMiddleware, verificarPermiso('checklist','editar'), c.crearTurnoDiario)
+router.delete('/turnos-diarios/:id',                 authMiddleware, soloAdmin, c.eliminarTurnoDiario)
+router.get('/turnos-diarios/personal/:personal_id',  authMiddleware, verificarPermiso('checklist','ver'), c.historialTurnosPersonal)
+// Vista Resumen: permiso independiente de Reportes. Mismo contenido que el panel existente.
+router.get('/dashboard/resumen', authMiddleware, verificarPermiso('reportes','ver'), c.reporte)
+router.get('/dashboard/historico',                   authMiddleware, verificarPermiso('reportes','ver'), c.historicoMensual)
+
+// ── ASISTENCIA ────────────────────────────────────────────────
+router.get('/asistencia',                  authMiddleware, verificarPermiso('asistencia','ver'), c.listarAsistencia)
+router.post('/asistencia',                 authMiddleware, verificarPermiso('asistencia','editar'), c.registrarAsistencia)
+router.get('/asistencia/historial',        authMiddleware, verificarPermiso('asistencia','ver'), c.historialAsistencia)
+router.get('/asistencia/resumen-mensual',  authMiddleware, verificarPermiso('asistencia','ver'), c.resumenMensualAsistencia)
+
+// ── AUSENTISMO ────────────────────────────────────────────────
+const ca = require('../controllers/ausentismo')
+const uploadAus = multer({ storage, limits: { fileSize: 10*1024*1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = ['image/jpeg','image/png','application/pdf'].includes(file.mimetype)
+    cb(null, ok)
+  }
+})
+
+router.get('/ausentismo/dashboard',            authMiddleware, verificarPermiso('ausentismo','ver'), ca.dashboardAusentismo)
+router.get('/ausentismo/notificaciones',        authMiddleware, verificarPermiso('ausentismo','ver'), ca.notificacionesPendientes)
+router.get('/ausentismo/calendario',            authMiddleware, verificarPermiso('ausentismo','ver'), ca.calendarioMensual)
+router.get('/ausentismo/reporte/excel',         authMiddleware, soloAdmin, ca.reporteAusentismoExcel)
+router.get('/ausentismo',                       authMiddleware, verificarPermiso('ausentismo','ver'), ca.listarAusentismo)
+router.post('/ausentismo',                      authMiddleware, verificarPermiso('ausentismo','editar'), uploadAus.array('evidencias', 10), ca.crearAusentismo)
+router.put('/ausentismo/:id/estado',            authMiddleware, soloAdmin, ca.actualizarEstado)
+router.put('/ausentismo/:id',                   authMiddleware, soloAdmin, ca.editarAusentismo)
+router.delete('/ausentismo/:id',                authMiddleware, soloAdmin, ca.eliminarAusentismo)
+router.get('/ausentismo/:id/evidencias',        authMiddleware, verificarPermiso('ausentismo','ver'), ca.listarEvidencias)
+router.get('/ausentismo/evidencias/:evidencia_id/ver',        authMiddleware, verificarPermiso('ausentismo','ver'), ca.verEvidencia)
+router.get('/ausentismo/evidencias/:evidencia_id/descargar',  authMiddleware, verificarPermiso('ausentismo','ver'), ca.descargarEvidencia)
+router.post('/ausentismo/:id/evidencias',       authMiddleware, verificarPermiso('ausentismo','editar'), uploadAus.array('evidencias', 10), ca.subirEvidencia)
+router.delete('/ausentismo/evidencias/:evidencia_id', authMiddleware, soloAdmin, ca.eliminarEvidencia)
+
+router.get('/feriados',                         authMiddleware, verificarPermiso('ausentismo','ver'), ca.listarFeriados)
+router.post('/feriados',                        authMiddleware, soloAdmin, ca.crearFeriado)
+router.put('/feriados/:id',                     authMiddleware, soloAdmin, ca.editarFeriado)
+router.delete('/feriados/:id',                  authMiddleware, soloAdmin, ca.eliminarFeriado)
+
+router.get('/departamentos',                    authMiddleware, ca.listarDepartamentos)
+router.post('/departamentos',                   authMiddleware, soloAdmin, ca.crearDepartamento)
+router.put('/departamentos/:id',                authMiddleware, soloAdmin, ca.editarDepartamento)
+router.delete('/departamentos/:id',             authMiddleware, soloAdmin, ca.eliminarDepartamento)
+router.get('/turnos-laborales',                 authMiddleware, ca.listarTurnosLaborales)
+router.get('/programacion-laboral',             authMiddleware, ca.listarProgramacion)
+router.post('/programacion-laboral',            authMiddleware, soloAdmin, ca.guardarProgramacion)
+
+router.get('/saldo-vacaciones',                 authMiddleware, verificarPermiso('ausentismo','ver'), ca.listarSaldoVacaciones)
+router.post('/saldo-vacaciones/inicializar',    authMiddleware, soloAdmin, ca.inicializarSaldos)
+router.post('/saldo-vacaciones/ajustar',        authMiddleware, soloAdmin, ca.ajustarSaldo)
+router.post('/saldo-vacaciones/ajustar-masivo', authMiddleware, soloAdmin, ca.ajustarSaldoMasivo)
+router.get('/saldo-vacaciones/:personal_id/historial', authMiddleware, soloAdmin, ca.historialAjustesSaldo)
+
+router.get('/cambios-turno',                    authMiddleware, verificarPermiso('ausentismo','ver'), ca.listarCambiosTurno)
+router.post('/cambios-turno',                   authMiddleware, verificarPermiso('ausentismo','editar'), uploadAus.array('evidencias', 5), ca.crearCambioTurno)
+router.put('/cambios-turno/:id/estado',         authMiddleware, soloAdmin, ca.aprobarCambioTurno)
+router.delete('/cambios-turno/:id',             authMiddleware, soloAdmin, ca.eliminarCambioTurno)
+
+// Archivos vinculados: validación de permisos, tamaño y vínculo desde el servidor.
+router.get('/documentos', authMiddleware, verificarPermiso('inventario','ver'), docs.listar)
+router.post('/documentos', authMiddleware, verificarPermiso('inventario','editar'), upload.single('archivo'), docs.subir)
+router.get('/documentos/:id/contenido', authMiddleware, verificarPermiso('inventario','ver'), docs.contenido)
+router.delete('/documentos/:id', authMiddleware, verificarPermiso('inventario','editar'), docs.eliminar)
+
+router.get('/archivos',        authMiddleware, verificarPermiso('archivos','ver'), ci.listarArchivos)
+router.post('/archivos',       authMiddleware, verificarPermiso('archivos','editar'), upload.single('archivo'), ci.subirArchivo)
+router.delete('/archivos/:id', authMiddleware, verificarPermiso('archivos','editar'), ci.eliminarArchivo)
+
+// No publicar /uploads: todos los documentos requieren autenticación y permisos.
+router.get('/archivos/:id/contenido', authMiddleware, verificarPermiso('archivos','ver'), ci.descargarArchivo)
+
+// Análisis institucional; acceso global a Administración/Jefatura.
+const hist = require('../services/historico')
+const uploadHistorico = multer({storage:multer.memoryStorage(),limits:{fileSize:3*1024*1024,files:1,fields:2}})
+router.get('/historico/catalogo',authMiddleware,hist.accesoGlobal,hist.catalogo)
+router.get('/historico/comparar',authMiddleware,hist.accesoGlobal,hist.consultar)
+router.get('/historico/pdf',authMiddleware,hist.accesoGlobal,(req,res)=>hist.exportar(req,res,'pdf'))
+router.get('/historico/excel',authMiddleware,hist.accesoGlobal,(req,res)=>hist.exportar(req,res,'excel'))
+router.post('/historico/firmado/pdf',authMiddleware,soloAdmin,(req,res)=>hist.firmado(req,res,'pdf'))
+router.post('/historico/firmado/excel',authMiddleware,soloAdmin,(req,res)=>hist.firmado(req,res,'excel'))
+router.get('/historico/importaciones',authMiddleware,soloAdmin,hist.importaciones)
+router.get('/historico/plantilla',authMiddleware,soloAdmin,hist.plantilla)
+router.post('/historico/importar',authMiddleware,soloAdmin,uploadHistorico.single('archivo'),hist.importar)
+const avanzado=require('../services/historicoAvanzado')
+router.get('/historico/avanzado',authMiddleware,hist.accesoGlobal,avanzado.consultar)
+router.put('/historico/metas',authMiddleware,soloAdmin,avanzado.guardarMeta)
+router.delete('/historico/metas',authMiddleware,soloAdmin,avanzado.borrarMeta)
+router.get('/historico/departamentos/plantilla',authMiddleware,soloAdmin,avanzado.plantilla)
+router.post('/historico/departamentos/importar',authMiddleware,soloAdmin,uploadHistorico.single('archivo'),avanzado.importar)
+module.exports = router

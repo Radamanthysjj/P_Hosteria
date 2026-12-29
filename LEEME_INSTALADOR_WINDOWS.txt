@@ -1,0 +1,34 @@
+
+1. Guarda una copia de tu carpeta actual y de .env y setup/ en un lugar seguro.
+2. Extrae los cuatro archivos INICIAR_WINDOWS.bat, INICIAR_WINDOWS.ps1,
+   DIAGNOSTICO_INSTALACION_WINDOWS.bat y CAMBIAR_CARPETA_RESPALDOS_WINDOWS.bat
+   directamente dentro de la carpeta del sistema, junto a docker-compose.yml.
+   Acepta reemplazar los dos BAT anteriores. No reemplaces .env ni setup/.
+3. Abre Docker Desktop y ejecuta DIAGNOSTICO_INSTALACION_WINDOWS.bat.
+4. Si no hay errores, ejecuta INICIAR_WINDOWS.bat. Si falla, envia el mensaje
+   de error (sin contrasenas). No borres volumenes ni ejecutes down -v.
+
+El parche no cambia la version de la aplicacion (1.16.2).
+La distribucion completa 1.16.3 incorpora el mismo iniciador y actualiza
+el numero de version, sin modificaciones funcionales de los modulos.
+
+Si Python sigue sin detectarse, localiza python.exe en tu equipo. Puedes
+indicar la ruta completa para esta sesion desde PowerShell:
+  $env:HSL_PYTHON_EXE = 'C:\ruta\real\python.exe'
+  .\DIAGNOSTICO_INSTALACION_WINDOWS.bat
+  .\INICIAR_WINDOWS.bat
+Sustituye C:\ruta\real por la ubicacion real de tu instalacion de Python.
+
+El iniciador usa Windows PowerShell 5.1 o posterior, sin instalar modulos.
+El BAT ejecuta solo el script local incluido con -ExecutionPolicy Bypass
+para ese proceso; no cambia permanentemente la politica de Windows.
+No instala Python, Docker ni WinGet automaticamente. Python 3.8+ operativo
+es necesario para el asistente y la comprobacion de la carpeta de respaldos.
+El diagnostico no inicia contenedores, no escribe .env y no crea respaldos.
+El arranque mantiene la comprobacion de carpeta de respaldos existente.
+Si falta .env pero se detectan volumenes/contenedores del proyecto conocido,
+se bloquea el asistente para evitar generar nuevas credenciales.
+
+VALIDACION: 81 pruebas Node aprobadas, 1 omitida (JSZip no disponible),
+4 pruebas Python aprobadas. No se ejecuto el nuevo iniciador en Windows ni
+Docker en el entorno de desarrollo. Verificarlo en la computadora destino.
